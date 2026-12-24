@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         촬영마무리 점수
 // @namespace    shoot-finish
-// @version      1.2.0
+// @version      1.3.0
 // @description  SM메이트 일스케줄에서 촬영마무리 점수 누락자와 월별 점수표 보기 (읽기 전용)
 // @match        *://smmate.com/schedule2n.htm*
 // @match        *://*.smmate.com/schedule2n.htm*
@@ -13,14 +13,16 @@
 // ==/UserScript==
 
 // 오른쪽 📷 버튼 → 기간 선택 → 찾기. 읽기만 하고 스케줄은 바꾸지 않아요.
-(() => {
-  const FROM_T = 9 * 60, TO_T = 17 * 60 + 50, PAR = 6, ID = "mm-panel", BID = "mm-wrap", VER = "1.2.0", W = "일월화수목금토";
+// OUT이 있으면 SM메이트 밖의 별도 창에서 도는 것. 별도 창은 이 함수를 통째로 넘겨받아 혼자 돌아서, SM메이트에서 날짜를 옮겨도 유지됨
+const shootFinish = OUT => {
+  const FROM_T = 9 * 60, TO_T = 17 * 60 + 50, PAR = 6, ID = "mm-panel", BID = "mm-wrap", VER = "1.3.0", W = "일월화수목금토";
   document.getElementById(ID)?.remove(); document.getElementById(BID)?.remove();
   const p2 = n => String(n).padStart(2, "0");
   const iso = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const label = d => `${d.getMonth() + 1}/${d.getDate()}(${W[d.getDay()]})`;
-  const urlOf = d => `/schedule2n.htm?year=${d.getFullYear()}&month=${d.getMonth() + 1}&day=${d.getDate()}`;
+  const BASE = OUT ? OUT.base : location.origin;
+  const urlOf = d => `${BASE}/schedule2n.htm?year=${d.getFullYear()}&month=${d.getMonth() + 1}&day=${d.getDate()}`;
 
   // 기본 기간: 어제가 속한 달의 1일 ~ 어제
   const setDates = () => {
@@ -67,6 +69,12 @@
 #${ID} tr>:last-child{position:sticky;right:0;z-index:1;background:#eff6ff;color:#1d4ed8;font-weight:700;border-left:1px solid #cbd5e1}
 #${ID} tr.u>*{background:#eff6ff;font-weight:700}
 #${ID} td.x{color:#94a3b8;max-width:52px;overflow:hidden;text-overflow:ellipsis}
+#${ID} .b{display:flex;gap:6px}
+#${ID}.pop{top:0;right:0;left:0;bottom:0;width:auto;max-width:none;max-height:none;border:0;border-radius:0;box-shadow:none}
+#${ID}.pop .h{cursor:default}
+#${ID}.pop:not(.wide) .p{flex:1 1 auto;min-width:0}
+@media (max-width:800px){#${ID}.pop.wide .m{flex-direction:column;overflow:auto}#${ID}.pop.wide .p,#${ID}.pop.wide .t{flex:0 0 auto;width:100%}#${ID}.pop.wide .t{order:2;border-right:0;border-top:1px solid #e2e8f0}}
+#${ID}.drop{outline:3px dashed #2563eb}
 #${ID} td.e{background:#fee2e2}
 #${ID} td.k{background:#fef3c7}
 #${ID} tbody tr:hover>*{background:#fde68a;border-bottom-color:#d97706;box-shadow:inset 0 1px 0 #d97706;color:#111}
@@ -75,23 +83,23 @@
 #${ID} .up{display:none;padding:4px 14px;font-size:11px;color:#64748b;border-bottom:1px solid #e2e8f0}
 #${ID} button.up.need{width:100%;border:0;border-radius:0;padding:7px 14px;font-size:12px;font-weight:700;text-align:center;background:#ff8a3d;color:#fff}
 </style>
-<div class="h"><span>촬영마무리 점수 누락자<span class="v">v${VER}</span></span><button data-a="x">닫기</button></div>
+<div class="h"><span>촬영마무리 점수 누락자<span class="v">v${VER}</span></span><span class="b"><button data-a="out" title="${OUT ? "SM메이트 화면 안으로 되돌리기" : "SM메이트 창 밖으로 꺼내기 (별도 창)"}">${OUT ? "⇲ 안으로" : "⧉ 밖으로"}</button><button data-a="x">닫기</button></span></div>
 <div class="up" data-u="ok"></div><button class="up need" data-u="need" data-a="up"></button>
 <div class="m"><div class="t"></div><div class="p">
 <div class="c"><input type="date" data-i="a"><span>~</span><input type="date" data-i="b"><button class="on" data-a="go">찾기</button></div>
 <div class="c" data-v style="display:none;padding-top:0"><button data-a="tbl">◀ 점수표</button><button data-a="day">날짜별</button><button data-a="who">사람별</button><button data-a="copy">복사</button></div>
 <div class="s"></div><div class="l"></div>
 </div></div>`;
-  // 📷 실행 버튼 + 자물쇠(잠금: 위치 고정 / 풀림: 끌어서 이동) + 업데이트 알림
+  // 📷 실행 버튼 + 자물쇠(잠금: 위치 고정 / 풀림: 끌어서 이동)
   const store = {
     get: k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
     set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   };
-  const POS = "mmBtnPos", wrap = document.createElement("div"), btn = document.createElement("button"), lock = document.createElement("button"), tag = document.createElement("button");
+  const POS = "mmBtnPos", wrap = document.createElement("div"), btn = document.createElement("button"), lock = document.createElement("button");
   let unlocked = false;
   wrap.id = BID;
   wrap.style.cssText = "position:fixed;right:20px;bottom:30%;z-index:99999;width:38px;height:38px";
-  btn.type = lock.type = tag.type = "button";
+  btn.type = lock.type = "button";
   btn.textContent = "📷"; btn.title = "촬영마무리 점수"; btn.setAttribute("aria-label", "촬영마무리 점수");
   const place = () => {
     const p = store.get(POS);
@@ -106,8 +114,6 @@
     lock.style.cssText = `position:absolute;top:-6px;left:-8px;box-sizing:border-box;width:18px;height:18px;margin:0;padding:0;display:flex;align-items:center;justify-content:center;font-size:10px;line-height:1;border:1px solid #d6c8f0;border-radius:50%;background:${unlocked ? "#fff3c4" : "#fff"};cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.15)`;
     btn.style.cssText = `box-sizing:border-box;width:38px;height:38px;margin:0;padding:0;display:flex;align-items:center;justify-content:center;font-size:18px;line-height:1;border:1.5px solid #d6c8f0;border-radius:50%;background:linear-gradient(145deg,#f6f1ff,#e6dcfa);color:#6d5a8a;cursor:${unlocked ? "grab" : "pointer"};outline:${unlocked ? "2px dashed #b9a3e3" : "none"};box-shadow:0 2px 6px rgba(120,100,160,.2);user-select:none;touch-action:none`;
   };
-  tag.style.cssText = "position:absolute;top:42px;right:0;display:none;margin:0;padding:3px 7px;border:0;border-radius:999px;background:#ff8a3d;color:#fff;font:700 11px/1.3 'Malgun Gothic',sans-serif;white-space:nowrap;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.25)";
-  tag.textContent = "업데이트 필요";
   lock.addEventListener("click", () => {
     if (unlocked) { const q = wrap.getBoundingClientRect(); store.set(POS, { right: Math.round(window.innerWidth - q.right), bottom: Math.round(window.innerHeight - q.bottom) }); }
     unlocked = !unlocked; lockUi();
@@ -128,30 +134,35 @@
     btn.addEventListener("pointermove", mv); btn.addEventListener("pointerup", end); btn.addEventListener("pointercancel", end);
   });
   window.addEventListener("resize", () => { if (!unlocked) place(); });
-  wrap.append(btn, lock, tag); lockUi(); place();
-  document.body.append(box, wrap);
+  wrap.append(btn, lock); lockUi(); place();
+  document.body.append(box); if (!OUT) document.body.append(wrap);
 
   // 창 제목 줄을 끌어서 이동. 위치는 저장하고, 화면 밖으로 나가지 않게 맞춤
   const WIN = "mmWinPos", sp = store.get(WIN);
   let win = sp && Number.isFinite(sp.right) && Number.isFinite(sp.top) ? sp : { right: 20, top: 70 };
   const placeWin = () => {
+    if (OUT) return;
     const t = Math.max(0, Math.min(window.innerHeight - 200, win.top));
     box.style.top = t + "px"; box.style.maxHeight = `min(80vh, ${window.innerHeight - t - 10}px)`;
     box.style.right = Math.max(0, Math.min(document.documentElement.clientWidth - box.offsetWidth, win.right)) + "px";
   };
   const head = box.querySelector(".h");
   head.addEventListener("pointerdown", e => {
-    if (e.button || e.target.closest("button")) return;
+    if (OUT || e.button || e.target.closest("button")) return;
     const sx = e.clientX, sy = e.clientY, r0 = parseFloat(getComputedStyle(box).right), t0 = parseFloat(getComputedStyle(box).top);
     let moved = false;
+    const outside = v => v.clientX < -30 || v.clientY < -30 || v.clientX > window.innerWidth + 30 || v.clientY > window.innerHeight + 30;
+    const gx = sx - box.getBoundingClientRect().left, gy = sy - box.getBoundingClientRect().top, before = win;
     try { head.setPointerCapture(e.pointerId); } catch (x) {}
     const mv = v => {
       if (!moved && Math.hypot(v.clientX - sx, v.clientY - sy) < 4) return;
-      moved = true; win = { right: r0 - (v.clientX - sx), top: t0 + v.clientY - sy }; placeWin();
+      moved = true; win = { right: r0 - (v.clientX - sx), top: t0 + v.clientY - sy }; placeWin(); box.classList.toggle("drop", outside(v));
     };
-    const end = () => {
+    const end = v => {
+      box.classList.remove("drop");
       head.removeEventListener("pointermove", mv); head.removeEventListener("pointerup", end); head.removeEventListener("pointercancel", end);
-      if (moved) { win = { right: parseFloat(box.style.right), top: parseFloat(box.style.top) }; store.set(WIN, win); }
+      if (moved && v.type === "pointerup" && outside(v)) { win = before; placeWin(); popOut(v.screenX - gx, v.screenY - gy); } // 화면 밖에서 놓으면 별도 창으로
+      else if (moved) { win = { right: parseFloat(box.style.right), top: parseFloat(box.style.top) }; store.set(WIN, win); }
     };
     head.addEventListener("pointermove", mv); head.addEventListener("pointerup", end); head.addEventListener("pointercancel", end);
   });
@@ -162,10 +173,44 @@
   // 버튼을 누르면 기간 선택 창만 띄움(조회는 '찾기'를 눌러야 시작). 닫으면 버튼이 다시 나오고 마지막 결과는 남아 있음
   const show = () => { if (!res.length) { setDates(); S.textContent = HINT; } box.style.display = ""; wrap.style.display = "none"; placeWin(); checkUpdate(); };
   const hide = () => {
+    if (OUT) { window.close(); return; }
     if (busy) { run++; busy = false; res = []; box.classList.remove("wide"); }
     box.style.display = "none"; wrap.style.display = "";
   };
-  btn.addEventListener("click", () => { if (dragged) dragged = false; else show(); });
+  let ext = null;
+  btn.addEventListener("click", () => {
+    if (dragged) dragged = false;
+    else if (ext && !ext.closed) ext.focus();
+    else show();
+  });
+
+  // 별도 창 ↔ SM메이트 화면: 날짜·결과·보기 상태를 그대로 넘김
+  const pack = () => ({ a: A.value, b: B.value, endEdited, view, open, mon, busy, res: busy ? [] : res.map(o => ({ ...o, d: +o.d })) });
+  const unpack = q => {
+    A.value = q.a; B.value = q.b; endEdited = q.endEdited; view = q.view; open = q.open; mon = q.mon;
+    res = q.res.map(o => ({ ...o, d: new Date(o.d) }));
+    if (q.busy) go();
+    else if (res.length) { draw(); drawT(); }
+    else S.textContent = HINT;
+  };
+  const wide = () => Math.min(1300, screen.availWidth);
+  const popOut = (x, y) => {
+    const w = open ? wide() : 400, h = Math.min(720, screen.availHeight - 80), at = box.getBoundingClientRect();
+    const left = Math.round(x ?? window.screenX + at.left), top = Math.round(y ?? window.screenY + window.outerHeight - window.innerHeight + at.top);
+    let out = null;
+    try { out = window.open("", "mmShootFinish", `popup=yes,width=${w},height=${h},left=${left},top=${top}`); } catch (e) {}
+    if (!out) { S.textContent = "팝업이 차단됐어요. 주소창 오른쪽에서 팝업을 허용해 주세요."; return; }
+    const doc = out.document, code = doc.createElement("script"), st = pack();
+    doc.title = "촬영마무리 점수"; doc.body.style.margin = "0";
+    code.textContent = `(${shootFinish})(${JSON.stringify({ base: BASE, state: st }).replace(/</g, "\\u003c")});`;
+    doc.body.append(code); code.remove();
+    if (!doc.getElementById(ID)) { out.close(); S.textContent = "별도 창을 열지 못했어요."; return; }
+    ext = out; hide(); out.focus();
+  };
+  const popIn = () => {
+    try { if (window.opener && !window.opener.closed && window.opener.shootFinishDock) { window.opener.shootFinishDock(pack()); window.opener.focus(); } } catch (e) {}
+    window.close();
+  };
   A.addEventListener("change", syncEnd);
   B.addEventListener("change", () => { endEdited = true; });
 
@@ -180,18 +225,15 @@
       if (!m) throw new Error("버전 없음");
       const up = newer(m[1], VER);
       ok.textContent = `✓ 최신 버전 (v${VER})`; need.textContent = `⬆ 업데이트 필요 (새 버전 v${m[1]}) · 누르기`;
-      ok.style.display = up ? "none" : "block"; need.style.display = tag.style.display = up ? "block" : "none";
-      tag.title = `새 버전 v${m[1]} · 누르면 업데이트 화면이 열려요`;
+      ok.style.display = up ? "none" : "block"; need.style.display = up ? "block" : "none";
     } catch (e) {
       if (need.style.display !== "block") { ok.textContent = "버전 확인 실패 (인터넷 연결 확인)"; ok.style.display = "block"; }
     }
   };
   const openUpdate = () => {
     window.open(UPD, "_blank", "noopener");
-    tag.textContent = "설치 후 새로고침"; $('[data-u="need"]').textContent = "열린 화면에서 업데이트한 뒤 이 페이지를 새로고침하세요";
+    $('[data-u="need"]').textContent = "열린 화면에서 업데이트한 뒤 SM메이트를 새로고침하세요";
   };
-  tag.addEventListener("click", openUpdate);
-  checkUpdate();
 
   const readDay = async d => {
     const r = await fetch(urlOf(d), { credentials: "include", cache: "no-store" });
@@ -322,15 +364,25 @@
     catch (x) { b.textContent = "복사 실패"; }
     setTimeout(() => { b.textContent = old; }, 1500);
   };
+  if (OUT) { box.classList.add("pop"); show(); unpack(OUT.state); }
+  else window.shootFinishDock = q => { show(); unpack(q); };
   box.addEventListener("click", e => {
     const b = e.target.closest("[data-a]"), a = b && b.dataset.a;
     if (a === "x") hide();
+    else if (a === "out") OUT ? popIn() : popOut();
     else if (a === "up") openUpdate();
     else if (a === "go") go();
-    else if (a === "tbl") { open = !open; drawT(); }
+    else if (a === "tbl") {
+      open = !open; drawT();
+      if (OUT) { // 별도 창은 표를 펼치면 넓히고 접으면 줄임
+        const w = open ? wide() : 400;
+        try { window.resizeTo(w, window.outerHeight); if (window.screenX + w > screen.availLeft + screen.availWidth) window.moveTo(screen.availLeft + screen.availWidth - w, window.screenY); } catch (x) {}
+      }
+    }
     else if (a === "mon") { mon = b.dataset.m; drawT(); }
     else if (a === "tcopy") copy(b, tsv(b.dataset.f));
     else if (a === "day" || a === "who") { view = a; draw(); }
     else if (a === "copy") copy(b, rows().map(r => r.k + "\t" + r.v.map(x => x.t + (x.off ? "(촬영 없음)" : "")).join(", ")).join("\n"));
   });
-})();
+};
+shootFinish(null);
