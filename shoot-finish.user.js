@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         촬영마무리 점수
 // @namespace    shoot-finish
-// @version      1.1.0
+// @version      1.2.0
 // @description  SM메이트 일스케줄에서 촬영마무리 점수 누락자와 월별 점수표 보기 (읽기 전용)
 // @match        *://smmate.com/schedule2n.htm*
 // @match        *://*.smmate.com/schedule2n.htm*
@@ -14,7 +14,7 @@
 
 // 오른쪽 📷 버튼 → 기간 선택 → 찾기. 읽기만 하고 스케줄은 바꾸지 않아요.
 (() => {
-  const FROM_T = 9 * 60, TO_T = 17 * 60 + 50, PAR = 6, ID = "mm-panel", BID = "mm-wrap", VER = "1.1.0", W = "일월화수목금토";
+  const FROM_T = 9 * 60, TO_T = 17 * 60 + 50, PAR = 6, ID = "mm-panel", BID = "mm-wrap", VER = "1.2.0", W = "일월화수목금토";
   document.getElementById(ID)?.remove(); document.getElementById(BID)?.remove();
   const p2 = n => String(n).padStart(2, "0");
   const iso = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
@@ -41,7 +41,7 @@
 #${ID}{position:fixed;top:70px;right:20px;width:380px;max-height:80vh;display:flex;flex-direction:column;z-index:2147483647;background:#fff;color:#222;border:1px solid #cbd5e1;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.25);font:13px/1.5 'Malgun Gothic',sans-serif;text-align:left}
 #${ID}.wide{width:calc(100vw - 40px);max-width:1500px}
 #${ID} *{box-sizing:border-box;font-family:inherit}
-#${ID} .h{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid #e2e8f0;font-size:15px;font-weight:700}
+#${ID} .h{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid #e2e8f0;font-size:15px;font-weight:700;cursor:move;user-select:none;touch-action:none}
 #${ID} .m{display:flex;flex:1 1 auto;min-height:0}
 #${ID} .p{flex:0 0 378px;display:flex;flex-direction:column;min-height:0}
 #${ID} .t{display:none;flex:1 1 0;min-width:0;overflow:auto;padding:10px 14px 14px;border-right:1px solid #e2e8f0}
@@ -130,11 +130,37 @@
   window.addEventListener("resize", () => { if (!unlocked) place(); });
   wrap.append(btn, lock, tag); lockUi(); place();
   document.body.append(box, wrap);
+
+  // 창 제목 줄을 끌어서 이동. 위치는 저장하고, 화면 밖으로 나가지 않게 맞춤
+  const WIN = "mmWinPos", sp = store.get(WIN);
+  let win = sp && Number.isFinite(sp.right) && Number.isFinite(sp.top) ? sp : { right: 20, top: 70 };
+  const placeWin = () => {
+    const t = Math.max(0, Math.min(window.innerHeight - 200, win.top));
+    box.style.top = t + "px"; box.style.maxHeight = `min(80vh, ${window.innerHeight - t - 10}px)`;
+    box.style.right = Math.max(0, Math.min(document.documentElement.clientWidth - box.offsetWidth, win.right)) + "px";
+  };
+  const head = box.querySelector(".h");
+  head.addEventListener("pointerdown", e => {
+    if (e.button || e.target.closest("button")) return;
+    const sx = e.clientX, sy = e.clientY, r0 = parseFloat(getComputedStyle(box).right), t0 = parseFloat(getComputedStyle(box).top);
+    let moved = false;
+    try { head.setPointerCapture(e.pointerId); } catch (x) {}
+    const mv = v => {
+      if (!moved && Math.hypot(v.clientX - sx, v.clientY - sy) < 4) return;
+      moved = true; win = { right: r0 - (v.clientX - sx), top: t0 + v.clientY - sy }; placeWin();
+    };
+    const end = () => {
+      head.removeEventListener("pointermove", mv); head.removeEventListener("pointerup", end); head.removeEventListener("pointercancel", end);
+      if (moved) { win = { right: parseFloat(box.style.right), top: parseFloat(box.style.top) }; store.set(WIN, win); }
+    };
+    head.addEventListener("pointermove", mv); head.addEventListener("pointerup", end); head.addEventListener("pointercancel", end);
+  });
+  window.addEventListener("resize", () => { if (box.style.display !== "none") placeWin(); });
   const $ = q => box.querySelector(q), A = $('[data-i="a"]'), B = $('[data-i="b"]'), S = $(".s"), L = $(".l"), T = $(".t");
   let res = [], view = "day", run = 0, open = false, mon = "", busy = false;
   const HINT = "기간을 고르고 찾기를 눌러 주세요.";
   // 버튼을 누르면 기간 선택 창만 띄움(조회는 '찾기'를 눌러야 시작). 닫으면 버튼이 다시 나오고 마지막 결과는 남아 있음
-  const show = () => { if (!res.length) { setDates(); S.textContent = HINT; } box.style.display = ""; wrap.style.display = "none"; checkUpdate(); };
+  const show = () => { if (!res.length) { setDates(); S.textContent = HINT; } box.style.display = ""; wrap.style.display = "none"; placeWin(); checkUpdate(); };
   const hide = () => {
     if (busy) { run++; busy = false; res = []; box.classList.remove("wide"); }
     box.style.display = "none"; wrap.style.display = "";
@@ -235,7 +261,7 @@
     return { cols, body, foot, sum: rnd(foot.reduce((a, b) => a + b, 0)) };
   };
   const drawT = () => {
-    box.classList.toggle("wide", open);
+    box.classList.toggle("wide", open); placeWin();
     $('[data-a="tbl"]').textContent = open ? "▶ 점수표 접기" : "◀ 점수표";
     if (!open) return;
     const ms = months();
