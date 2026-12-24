@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         촬영마무리 점수
 // @namespace    shoot-finish
-// @version      1.0.0
+// @version      1.1.0
 // @description  SM메이트 일스케줄에서 촬영마무리 점수 누락자와 월별 점수표 보기 (읽기 전용)
 // @match        *://smmate.com/schedule2n.htm*
 // @match        *://*.smmate.com/schedule2n.htm*
@@ -14,7 +14,7 @@
 
 // 오른쪽 📷 버튼 → 기간 선택 → 찾기. 읽기만 하고 스케줄은 바꾸지 않아요.
 (() => {
-  const FROM_T = 9 * 60, TO_T = 17 * 60 + 50, PAR = 6, ID = "mm-panel", BID = "mm-btn", W = "일월화수목금토";
+  const FROM_T = 9 * 60, TO_T = 17 * 60 + 50, PAR = 6, ID = "mm-panel", BID = "mm-wrap", VER = "1.1.0", W = "일월화수목금토";
   document.getElementById(ID)?.remove(); document.getElementById(BID)?.remove();
   const p2 = n => String(n).padStart(2, "0");
   const iso = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
@@ -25,7 +25,15 @@
   // 기본 기간: 어제가 속한 달의 1일 ~ 어제
   const setDates = () => {
     const yd = new Date(); yd.setHours(0, 0, 0, 0); yd.setDate(yd.getDate() - 1);
-    A.value = iso(new Date(yd.getFullYear(), yd.getMonth(), 1)); B.value = iso(yd);
+    A.value = iso(new Date(yd.getFullYear(), yd.getMonth(), 1)); B.value = iso(yd); endEdited = false;
+  };
+  // 시작일을 바꾸면 종료일도 그 달 말일로(이번 달이면 아직 점수가 없는 날을 빼고 어제까지). 종료일을 직접 고친 뒤에는 그대로 둠
+  let endEdited = false;
+  const syncEnd = () => {
+    if (endEdited || !A.value || A.value < "2000") return;
+    const [y, m] = A.value.split("-").map(Number), yd = new Date(); yd.setHours(0, 0, 0, 0); yd.setDate(yd.getDate() - 1);
+    const last = iso(new Date(y, m, 0)), yes = iso(yd);
+    B.value = last > yes && A.value <= yes ? yes : last;
   };
   const box = document.createElement("div");
   box.id = ID; box.style.display = "none";
@@ -61,27 +69,103 @@
 #${ID} td.x{color:#94a3b8;max-width:52px;overflow:hidden;text-overflow:ellipsis}
 #${ID} td.e{background:#fee2e2}
 #${ID} td.k{background:#fef3c7}
+#${ID} tbody tr:hover>*{background:#fde68a;border-bottom-color:#d97706;box-shadow:inset 0 1px 0 #d97706;color:#111}
+#${ID} tbody tr:hover>td.e{background:#fca5a5}
+#${ID} .v{font-size:11px;font-weight:400;color:#64748b;margin-left:6px}
+#${ID} .up{display:none;padding:4px 14px;font-size:11px;color:#64748b;border-bottom:1px solid #e2e8f0}
+#${ID} button.up.need{width:100%;border:0;border-radius:0;padding:7px 14px;font-size:12px;font-weight:700;text-align:center;background:#ff8a3d;color:#fff}
 </style>
-<div class="h"><span>촬영마무리 점수 누락자</span><button data-a="x">닫기</button></div>
+<div class="h"><span>촬영마무리 점수 누락자<span class="v">v${VER}</span></span><button data-a="x">닫기</button></div>
+<div class="up" data-u="ok"></div><button class="up need" data-u="need" data-a="up"></button>
 <div class="m"><div class="t"></div><div class="p">
 <div class="c"><input type="date" data-i="a"><span>~</span><input type="date" data-i="b"><button class="on" data-a="go">찾기</button></div>
 <div class="c" data-v style="display:none;padding-top:0"><button data-a="tbl">◀ 점수표</button><button data-a="day">날짜별</button><button data-a="who">사람별</button><button data-a="copy">복사</button></div>
 <div class="s"></div><div class="l"></div>
 </div></div>`;
-  const btn = document.createElement("button");
-  btn.id = BID; btn.type = "button"; btn.textContent = "📷"; btn.title = "촬영마무리 점수"; btn.setAttribute("aria-label", "촬영마무리 점수");
-  btn.style.cssText = "position:fixed;right:20px;bottom:30%;z-index:99999;box-sizing:border-box;width:38px;height:38px;margin:0;padding:0;display:flex;align-items:center;justify-content:center;font-size:18px;line-height:1;border:1.5px solid #d6c8f0;border-radius:50%;background:linear-gradient(145deg,#f6f1ff,#e6dcfa);color:#6d5a8a;cursor:pointer;box-shadow:0 2px 6px rgba(120,100,160,.2);user-select:none";
-  document.body.append(box, btn);
+  // 📷 실행 버튼 + 자물쇠(잠금: 위치 고정 / 풀림: 끌어서 이동) + 업데이트 알림
+  const store = {
+    get: k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
+    set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  };
+  const POS = "mmBtnPos", wrap = document.createElement("div"), btn = document.createElement("button"), lock = document.createElement("button"), tag = document.createElement("button");
+  let unlocked = false;
+  wrap.id = BID;
+  wrap.style.cssText = "position:fixed;right:20px;bottom:30%;z-index:99999;width:38px;height:38px";
+  btn.type = lock.type = tag.type = "button";
+  btn.textContent = "📷"; btn.title = "촬영마무리 점수"; btn.setAttribute("aria-label", "촬영마무리 점수");
+  const place = () => {
+    const p = store.get(POS);
+    if (!p || !Number.isFinite(p.right) || !Number.isFinite(p.bottom)) return;
+    wrap.style.right = Math.max(0, Math.min(window.innerWidth - 38, p.right)) + "px";
+    wrap.style.bottom = Math.max(0, Math.min(window.innerHeight - 38, p.bottom)) + "px";
+  };
+  const lockUi = () => {
+    lock.textContent = unlocked ? "🔓" : "🔒";
+    lock.title = unlocked ? "누르면 지금 위치에 고정" : "자물쇠를 풀면 버튼을 끌어서 옮길 수 있어요";
+    lock.setAttribute("aria-label", unlocked ? "버튼 위치 고정" : "버튼 위치 잠금 풀기");
+    lock.style.cssText = `position:absolute;top:-6px;left:-8px;box-sizing:border-box;width:18px;height:18px;margin:0;padding:0;display:flex;align-items:center;justify-content:center;font-size:10px;line-height:1;border:1px solid #d6c8f0;border-radius:50%;background:${unlocked ? "#fff3c4" : "#fff"};cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.15)`;
+    btn.style.cssText = `box-sizing:border-box;width:38px;height:38px;margin:0;padding:0;display:flex;align-items:center;justify-content:center;font-size:18px;line-height:1;border:1.5px solid #d6c8f0;border-radius:50%;background:linear-gradient(145deg,#f6f1ff,#e6dcfa);color:#6d5a8a;cursor:${unlocked ? "grab" : "pointer"};outline:${unlocked ? "2px dashed #b9a3e3" : "none"};box-shadow:0 2px 6px rgba(120,100,160,.2);user-select:none;touch-action:none`;
+  };
+  tag.style.cssText = "position:absolute;top:42px;right:0;display:none;margin:0;padding:3px 7px;border:0;border-radius:999px;background:#ff8a3d;color:#fff;font:700 11px/1.3 'Malgun Gothic',sans-serif;white-space:nowrap;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.25)";
+  tag.textContent = "업데이트 필요";
+  lock.addEventListener("click", () => {
+    if (unlocked) { const q = wrap.getBoundingClientRect(); store.set(POS, { right: Math.round(window.innerWidth - q.right), bottom: Math.round(window.innerHeight - q.bottom) }); }
+    unlocked = !unlocked; lockUi();
+  });
+  let dragged = false;
+  btn.addEventListener("pointerdown", e => {
+    dragged = false;
+    if (!unlocked || e.button) return;
+    const q = wrap.getBoundingClientRect(), sx = e.clientX, sy = e.clientY;
+    try { btn.setPointerCapture(e.pointerId); } catch (x) {}
+    const mv = v => {
+      if (!dragged && Math.hypot(v.clientX - sx, v.clientY - sy) < 5) return;
+      dragged = true;
+      const l = Math.max(0, Math.min(window.innerWidth - q.width, q.left + v.clientX - sx)), t = Math.max(0, Math.min(window.innerHeight - q.height, q.top + v.clientY - sy));
+      wrap.style.right = window.innerWidth - l - q.width + "px"; wrap.style.bottom = window.innerHeight - t - q.height + "px";
+    };
+    const end = () => { btn.removeEventListener("pointermove", mv); btn.removeEventListener("pointerup", end); btn.removeEventListener("pointercancel", end); };
+    btn.addEventListener("pointermove", mv); btn.addEventListener("pointerup", end); btn.addEventListener("pointercancel", end);
+  });
+  window.addEventListener("resize", () => { if (!unlocked) place(); });
+  wrap.append(btn, lock, tag); lockUi(); place();
+  document.body.append(box, wrap);
   const $ = q => box.querySelector(q), A = $('[data-i="a"]'), B = $('[data-i="b"]'), S = $(".s"), L = $(".l"), T = $(".t");
   let res = [], view = "day", run = 0, open = false, mon = "", busy = false;
   const HINT = "기간을 고르고 찾기를 눌러 주세요.";
   // 버튼을 누르면 기간 선택 창만 띄움(조회는 '찾기'를 눌러야 시작). 닫으면 버튼이 다시 나오고 마지막 결과는 남아 있음
-  const show = () => { if (!res.length) { setDates(); S.textContent = HINT; } box.style.display = ""; btn.style.display = "none"; };
+  const show = () => { if (!res.length) { setDates(); S.textContent = HINT; } box.style.display = ""; wrap.style.display = "none"; checkUpdate(); };
   const hide = () => {
     if (busy) { run++; busy = false; res = []; box.classList.remove("wide"); }
-    box.style.display = "none"; btn.style.display = "flex";
+    box.style.display = "none"; wrap.style.display = "";
   };
-  btn.addEventListener("click", show);
+  btn.addEventListener("click", () => { if (dragged) dragged = false; else show(); });
+  A.addEventListener("change", syncEnd);
+  B.addEventListener("change", () => { endEdited = true; });
+
+  // 깃허브에 올라간 버전과 비교
+  const UPD = "https://raw.githubusercontent.com/porch3072-wq/shoot-finish/main/shoot-finish.user.js";
+  const newer = (a, b) => { const x = a.split(".").map(Number), y = b.split(".").map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
+  const checkUpdate = async () => {
+    const ok = $('[data-u="ok"]'), need = $('[data-u="need"]');
+    try {
+      const r = await fetch(UPD + "?t=" + Date.now(), { cache: "no-store", credentials: "omit" });
+      const m = r.ok && /@version\s+([\d.]+)/.exec(await r.text());
+      if (!m) throw new Error("버전 없음");
+      const up = newer(m[1], VER);
+      ok.textContent = `✓ 최신 버전 (v${VER})`; need.textContent = `⬆ 업데이트 필요 (새 버전 v${m[1]}) · 누르기`;
+      ok.style.display = up ? "none" : "block"; need.style.display = tag.style.display = up ? "block" : "none";
+      tag.title = `새 버전 v${m[1]} · 누르면 업데이트 화면이 열려요`;
+    } catch (e) {
+      if (need.style.display !== "block") { ok.textContent = "버전 확인 실패 (인터넷 연결 확인)"; ok.style.display = "block"; }
+    }
+  };
+  const openUpdate = () => {
+    window.open(UPD, "_blank", "noopener");
+    tag.textContent = "설치 후 새로고침"; $('[data-u="need"]').textContent = "열린 화면에서 업데이트한 뒤 이 페이지를 새로고침하세요";
+  };
+  tag.addEventListener("click", openUpdate);
+  checkUpdate();
 
   const readDay = async d => {
     const r = await fetch(urlOf(d), { credentials: "include", cache: "no-store" });
@@ -215,6 +299,7 @@
   box.addEventListener("click", e => {
     const b = e.target.closest("[data-a]"), a = b && b.dataset.a;
     if (a === "x") hide();
+    else if (a === "up") openUpdate();
     else if (a === "go") go();
     else if (a === "tbl") { open = !open; drawT(); }
     else if (a === "mon") { mon = b.dataset.m; drawT(); }
