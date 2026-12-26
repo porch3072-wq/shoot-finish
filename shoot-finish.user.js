@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         촬영마무리 점수
 // @namespace    shoot-finish
-// @version      1.4.0
+// @version      1.5.0
 // @description  SM메이트 일스케줄에서 촬영마무리 점수 누락자·월별 점수표와 재촬 칸 찾기 (읽기 전용)
 // @match        *://smmate.com/schedule2n.htm*
 // @match        *://*.smmate.com/schedule2n.htm*
@@ -15,8 +15,17 @@
 // 오른쪽 📷 버튼을 누르면 별도 창으로 열림 → 위쪽 버튼으로 점수와 재촬을 전환. 읽기만 하고 스케줄은 바꾸지 않아요.
 // OUT이 있으면 SM메이트 밖의 별도 창에서 도는 것. 별도 창은 이 함수를 통째로 넘겨받아 혼자 돌아서, SM메이트에서 날짜를 옮겨도 유지됨
 const shootFinish = OUT => {
-  const FROM_T = 9 * 60, TO_T = 17 * 60 + 50, PAR = 6, ID = "mm-panel", BID = "mm-wrap", VER = "1.4.0", BUILD = VER, W = "일월화수목금토";
+  const FROM_T = 9 * 60, TO_T = 17 * 60 + 50, PAR = 6, ID = "mm-panel", BID = "mm-wrap", VER = "1.5.0", BUILD = VER, W = "일월화수목금토";
   document.getElementById(ID)?.remove(); document.getElementById(BID)?.remove(); document.getElementById(ID + "-view")?.remove();
+  // 업데이트내역: 새 버전을 올릴 때 맨 위에 추가
+  const LOG = [
+    ["1.5.0", "12/26", ["점수표 정렬 추가 (기본, 합계 높은순, 합계 낮은순, 이름순)", "업데이트내역 버튼 추가", "업데이트 알림 삭제"]],
+    ["1.4.0", "12/25", ["재촬 찾기 추가", "📷 버튼을 누르면 별도 창으로 바로 열기", "12~16번 방은 찾기에서 제외"]],
+    ["1.3.0", "12/24", ["팝업창을 SM메이트 밖 별도 창으로 꺼내기", "업데이트 알림은 팝업창에만 표시"]],
+    ["1.2.0", "12/24", ["제목 줄을 끌어 팝업창 옮기기"]],
+    ["1.1.0", "12/24", ["자물쇠로 📷 버튼 옮기고 고정하기", "시작일에 맞춰 종료일 자동 변경", "버전과 업데이트 알림 표시", "표에서 마우스를 올린 줄 강조"]],
+    ["1.0.0", "12/24", ["점수 누락자 찾기", "촬영·추촬 월별 점수표와 합계"]]
+  ];
   const p2 = n => String(n).padStart(2, "0");
   const iso = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -61,6 +70,7 @@ const shootFinish = OUT => {
 #${ID} .w{color:#b45309;font-size:12px;padding-top:6px;border-top:1px solid #f1f5f9}
 #${ID} .g{display:flex;gap:6px;flex-wrap:wrap}
 #${ID} .q{display:flex;justify-content:space-between;align-items:center;margin:12px 0 6px;font-size:14px;font-weight:700}
+#${ID} select{font-size:12px;padding:4px 6px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#222;cursor:pointer;width:auto;height:auto;margin:0}
 #${ID} .o{overflow-x:auto;border:1px solid #cbd5e1;border-radius:6px;margin-bottom:8px}
 #${ID} table{border-collapse:separate;border-spacing:0;width:auto;margin:0;color:#222;font-size:12px;line-height:1.4}
 #${ID} th,#${ID} td{padding:3px 6px;height:auto;width:auto;min-width:34px;border:0;border-bottom:1px solid #e2e8f0;border-right:1px solid #f1f5f9;background:#fff;color:#222;font-size:12px;font-weight:400;text-align:right;white-space:nowrap}
@@ -80,8 +90,13 @@ const shootFinish = OUT => {
 #${ID} tbody tr:hover>*{background:#fde68a;border-bottom-color:#d97706;box-shadow:inset 0 1px 0 #d97706;color:#111}
 #${ID} tbody tr:hover>td.e{background:#fca5a5}
 #${ID} .v{font-size:11px;font-weight:400;color:#64748b;margin-left:6px}
-#${ID} .up{display:none;padding:4px 14px;font-size:11px;color:#64748b;border-bottom:1px solid #e2e8f0}
-#${ID} button.up.need{width:100%;border:0;border-radius:0;padding:7px 14px;font-size:12px;font-weight:700;text-align:center;background:#ff8a3d;color:#fff}
+#${ID} button.lg{margin-left:6px;padding:1px 6px;font-size:11px;font-weight:400;line-height:1.5;color:#64748b;border-radius:5px;white-space:nowrap}
+#${ID} .b{flex:none}
+#${ID} .b button{white-space:nowrap}
+#${ID} .log{display:none;flex:0 0 auto;max-height:45%;overflow:auto;padding:4px 14px 10px;border-bottom:1px solid #e2e8f0;background:#f8fafc;font-size:12px}
+#${ID} .log b{display:block;margin-top:6px}
+#${ID} .log b i{font-style:normal;font-weight:400;color:#64748b;margin-left:6px}
+#${ID} .log div{padding-left:10px;color:#334155;word-break:keep-all}
 #${ID} .tabs{display:flex;gap:6px;padding:8px 14px;border-bottom:1px solid #e2e8f0;background:#f8fafc}
 #${ID} .tabs button{flex:1 1 0;padding:7px 10px;font-size:13px;font-weight:700;background:#fff;color:#475569}
 #${ID} .tabs small{display:block;font-size:11px;font-weight:400;line-height:1.3;min-height:14px}
@@ -114,8 +129,8 @@ const shootFinish = OUT => {
 #${ID} .rs-p{padding:5px 10px;border-top:1px solid #e2e8f0;background:#f1f5f9;font-weight:700}
 #${ID} .rs-p span{margin-right:12px;display:inline-block}
 </style>
-<div class="h"><span><span data-title>촬영마무리 점수 누락자</span><span class="v">v${VER}</span></span><span class="b"><button data-a="out" title="${OUT ? "SM메이트 화면 안으로 되돌리기" : "SM메이트 창 밖으로 꺼내기 (별도 창)"}">${OUT ? "⇲ 안으로" : "⧉ 밖으로"}</button><button data-a="x">닫기</button></span></div>
-<div class="up" data-u="ok"></div><button class="up need" data-u="need" data-a="up"></button>
+<div class="h"><span><span data-title style="white-space:nowrap">촬영마무리 점수 누락자</span> <span style="white-space:nowrap"><span class="v">v${VER}</span><button class="lg" data-a="log" aria-expanded="false">업데이트내역</button></span></span><span class="b"><button data-a="out" title="${OUT ? "SM메이트 화면 안으로 되돌리기" : "SM메이트 창 밖으로 꺼내기 (별도 창)"}">${OUT ? "⇲ 안으로" : "⧉ 밖으로"}</button><button data-a="x">닫기</button></span></div>
+<div class="log">${LOG.map(([v, d, xs]) => `<b>v${v}${d ? `<i>${d}</i>` : ""}</b>${xs.map(x => `<div>· ${x}</div>`).join("")}`).join("")}</div>
 <div class="tabs"><button data-a="tab" data-t="score">촬영마무리 점수<small></small></button><button data-a="tab" data-t="re">재촬 찾기<small></small></button></div>
 <div class="m"><div class="t"></div><div class="p">
 <div class="c"><input type="date" data-i="a"><span>~</span><input type="date" data-i="b"><button class="on" data-a="go">찾기</button></div>
@@ -207,11 +222,14 @@ const shootFinish = OUT => {
   let tab = "score", res = [], view = "day", run = 0, open = false, mon = "", busy = false, chained = false;
   const HINT = "기간을 고르고 찾기를 눌러 주세요.";
   // 기간 선택 창만 띄움(조회는 '찾기'를 눌러야 시작). 닫으면 버튼이 다시 나오고 결과는 비워짐
-  const show = () => { if (!res.length) { setDates(); S.textContent = HINT; } box.style.display = ""; wrap.style.display = "none"; placeWin(); checkUpdate(); };
+  const show = () => { if (!res.length) { setDates(); S.textContent = HINT; } box.style.display = ""; wrap.style.display = "none"; placeWin(); };
+  // 업데이트내역 펼치기/접기. 창을 껐다 켜면 접힌 상태로 시작
+  const showLog = on => { const b = $('[data-a="log"]'); $(".log").style.display = on ? "block" : "none"; b.textContent = on ? "내역 닫기" : "업데이트내역"; b.setAttribute("aria-expanded", on); };
   const hide = () => {
     if (OUT) { window.close(); return; }
+    showLog(false);
     // 껐다 켜면 처음부터: 결과와 기간을 비움(재촬 체크표시만 남음)
-    run++; busy = false; res = []; open = false; mon = ""; view = "day"; box.classList.remove("wide");
+    run++; busy = false; res = []; open = false; mon = ""; view = "day"; sort = { main: "base", extra: "base" }; box.classList.remove("wide");
     L.innerHTML = T.innerHTML = ""; $("[data-v]").style.display = "none"; $('[data-a="tbl"]').textContent = "◀ 점수표";
     badge("score", ""); RE.reset(); setTab("score");
     box.style.display = "none"; wrap.style.display = "";
@@ -223,9 +241,9 @@ const shootFinish = OUT => {
   });
 
   // 별도 창 ↔ SM메이트 화면: 날짜·결과·보기 상태를 그대로 넘김
-  const pack = () => ({ tab, re: RE.pack(), a: A.value, b: B.value, endEdited, view, open, mon, busy, chained, res: busy ? [] : res.map(o => ({ ...o, d: +o.d })) });
+  const pack = () => ({ tab, re: RE.pack(), a: A.value, b: B.value, endEdited, view, open, mon, sort, busy, chained, res: busy ? [] : res.map(o => ({ ...o, d: +o.d })) });
   const unpack = q => {
-    A.value = q.a; B.value = q.b; endEdited = q.endEdited; view = q.view; open = q.open; mon = q.mon;
+    A.value = q.a; B.value = q.b; endEdited = q.endEdited; view = q.view; open = q.open; mon = q.mon; if (q.sort) sort = q.sort;
     res = q.res.map(o => ({ ...o, d: new Date(o.d) }));
     if (q.re) RE.unpack(q.re);
     setTab(q.tab || "score");
@@ -287,27 +305,6 @@ const shootFinish = OUT => {
   };
   A.addEventListener("change", syncEnd);
   B.addEventListener("change", () => { endEdited = true; });
-
-  // 깃허브에 올라간 버전과 비교
-  const UPD = "https://raw.githubusercontent.com/porch3072-wq/shoot-finish/main/shoot-finish.user.js";
-  const newer = (a, b) => { const x = a.split(".").map(Number), y = b.split(".").map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
-  const checkUpdate = async () => {
-    const ok = $('[data-u="ok"]'), need = $('[data-u="need"]');
-    try {
-      const r = await fetch(UPD + "?t=" + Date.now(), { cache: "no-store", credentials: "omit" });
-      const m = r.ok && /@version\s+([\d.]+)/.exec(await r.text());
-      if (!m) throw new Error("버전 없음");
-      const up = newer(m[1], VER);
-      ok.textContent = `✓ 최신 버전 (v${VER})`; need.textContent = `⬆ 업데이트 필요 (새 버전 v${m[1]}) · 누르기`;
-      ok.style.display = up ? "none" : "block"; need.style.display = up ? "block" : "none";
-    } catch (e) {
-      if (need.style.display !== "block") { ok.textContent = "버전 확인 실패 (인터넷 연결 확인)"; ok.style.display = "block"; }
-    }
-  };
-  const openUpdate = () => {
-    window.open(UPD, "_blank", "noopener");
-    $('[data-u="need"]').textContent = "열린 화면에서 업데이트한 뒤 SM메이트를 새로고침하세요";
-  };
 
   // ── 방 번호 ── '12-메이크업' ~ '16-방문초이스' 칸은 찾기에서 뺌
   const SKIP = [12, 16];
@@ -441,9 +438,18 @@ const shootFinish = OUT => {
       });
       return { n, cs, sum: rnd(cs.reduce((a, c) => a + c.sum, 0)) };
     });
+    if (SORT[sort[f]][1]) body.sort(SORT[sort[f]][1]);
     const foot = cols.map((c, i) => rnd(body.reduce((a, r) => a + r.cs[i].sum, 0)));
     return { cols, body, foot, sum: rnd(foot.reduce((a, b) => a + b, 0)) };
   };
+  // 표마다 따로 고르는 정렬. '기본'은 스케줄에 적힌 순서이고, 합계가 같으면 기본 순서를 따름
+  const SORT = {
+    base: ["기본", null],
+    high: ["합계 높은순", (a, b) => b.sum - a.sum],
+    low: ["합계 낮은순", (a, b) => a.sum - b.sum],
+    name: ["이름순", (a, b) => a.n.localeCompare(b.n, "ko")]
+  };
+  let sort = { main: "base", extra: "base" };
   const drawT = () => {
     box.classList.toggle("wide", open); placeWin();
     $('[data-a="tbl"]').textContent = open ? "▶ 점수표 접기" : "◀ 점수표";
@@ -452,7 +458,7 @@ const shootFinish = OUT => {
     if (mon !== "all" && !ms.includes(mon) || mon === "all" && ms.length < 2) mon = ms.length > 1 ? "all" : ms[0];
     const html = f => {
       const x = table(f);
-      return `<div class="q"><span>${KIND[f]} · 합계 ${x.sum}</span><button data-a="tcopy" data-f="${f}">${KIND[f]}표 복사</button></div>`
+      return `<div class="q"><span>${KIND[f]} · 합계 ${x.sum}</span><span class="b"><select data-sort="${f}" aria-label="${KIND[f]}표 정렬">${Object.entries(SORT).map(([k, v]) => `<option value="${k}"${k === sort[f] ? " selected" : ""}>${v[0]}</option>`).join("")}</select><button data-a="tcopy" data-f="${f}">${KIND[f]}표 복사</button></span></div>`
         + (x.body.length ? `<div class="o"><table><thead><tr><th>이름</th>${x.cols.map(c => `<th>${esc(c.t)}</th>`).join("")}<th>합계</th></tr></thead><tbody>`
           + x.body.map(r => `<tr><td>${esc(r.n)}</td>${r.cs.map(c => `<td class="${c.miss ? "e" : c.odd ? "k" : c.num ? "" : "x"}" title="${esc(c.miss ? "누락" : c.t)}">${esc(c.t)}</td>`).join("")}<td>${r.sum}</td></tr>`).join("")
           + `<tr class="u"><td>합계</td>${x.foot.map(n => `<td>${n}</td>`).join("")}<td>${x.sum}</td></tr></tbody></table></div>` : `<div>점수 없음</div>`);
@@ -802,13 +808,18 @@ const shootFinish = OUT => {
   setTab(tab);
   if (OUT) { box.classList.add("pop"); window.shootFinishVer = BUILD; show(); unpack(OUT.state); }
   else { window.shootFinishDock = q => { show(); unpack(q); }; window.shootFinishDock.ver = BUILD; }
+  T.addEventListener("change", e => {
+    const f = e.target.dataset.sort;
+    if (!f) return;
+    const y = T.scrollTop; sort[f] = e.target.value; drawT(); T.scrollTop = y; T.querySelector(`[data-sort="${f}"]`).focus({ preventScroll: true });
+  });
   box.addEventListener("click", e => {
     const b = e.target.closest("[data-a]"), a = b && b.dataset.a;
     if (RE.click(e, a, b)) return;
     if (a === "x") hide();
     else if (a === "tab") setTab(b.dataset.t);
     else if (a === "out") OUT ? popIn() : popOut();
-    else if (a === "up") openUpdate();
+    else if (a === "log") showLog($(".log").style.display !== "block");
     else if (a === "go") go();
     else if (a === "tbl") {
       open = !open; drawT();
